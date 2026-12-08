@@ -14,4 +14,11 @@
 
 ## Project commands
 
-None yet — no Terraform configuration exists. Use only commands documented in README.md.
+```bash
+terraform fmt -check -recursive
+terraform -chdir=envs/dev init -backend=false && terraform -chdir=envs/dev validate
+tflint --init && tflint --recursive --config "$PWD/.tflint.hcl"
+checkov -d . --config-file .checkov.yaml
+```
+
+See README.md. Never run `apply` or `destroy` without authorization for that run.
