@@ -6,79 +6,100 @@
 | Maintainer | [@ChamathDilshanC](https://github.com/ChamathDilshanC) |
 | Created | 2026-12-09 |
 | Last Modified | 2026-12-09 |
-| Status | **Not scaffolded** — documentation and governance only |
+| Status | **Implemented, not applied** — validated and planned; no AWS resource has been created |
 
-Terraform infrastructure as code for **Quizora AI**: AWS (networking, compute, S3, SQS, IAM, ECR, database), Vercel, and Upstash Redis.
+Terraform for the Quizora AI backend on AWS.
 
-## Implemented resources
-
-None yet. No Terraform code exists in this repository.
-
-## Planned layout (Proposed)
+## Layout
 
 ```text
-quizora-infra/
-├── modules/
-│   ├── vpc/
-│   ├── ec2/      # Free-tier single instance (Docker Compose)
-│   ├── ecs/      # Production: Fargate api + worker services
-│   ├── rds/      # Production: PostgreSQL + pgvector
-│   ├── s3/       # Private upload bucket
-│   ├── sqs/      # ingest-jobs, generate-jobs + dead-letter queues
-│   ├── iam/      # Least-privilege roles
-│   └── ecr/      # Backend image registry
-└── envs/
-    ├── dev/      # Free-tier setup
-    └── prod/     # Production setup
+bootstrap/      once per account: state bucket and GitHub OIDC provider
+envs/dev/       single server (low cost)
+envs/prod/      Fargate + load balancer + RDS Multi-AZ
+modules/        network, storage, queue, auth, ecr, app_iam, ec2_app, ecs_app, rds, github_deploy, monitoring
 ```
 
-## Environments (Proposed)
+## Environments
 
-| Component | `dev` (free tier, MVP) | `prod` |
+| Component | `dev` | `prod` |
 |---|---|---|
-| Backend | One EC2 instance, Docker Compose, Elastic IP, Caddy/Nginx + Let's Encrypt | ECS Fargate + ALB + ACM |
-| Database | Postgres + pgvector container on EC2, or Neon / Supabase free tier | RDS PostgreSQL + pgvector, Multi-AZ |
-| Storage | S3 (private, Block Public Access) | S3 |
-| Jobs | SQS (or Redis queue) | SQS + dead-letter queues |
-| Redis | Upstash free plan | Upstash pay-as-you-go |
-| Frontend | Vercel Hobby | Vercel Pro |
+| Compute | One `t3.small` with Docker Compose | ECS Fargate: 2–4 API tasks, 1–3 worker tasks |
+| Entry point | Caddy with a Let's Encrypt certificate | Application Load Balancer with your ACM certificate |
+| Database | PostgreSQL + pgvector container on a separate volume, nightly dumps to S3 | RDS PostgreSQL 17, Multi-AZ, 7-day backups |
+| Redis | Container on the server | Managed Redis you provide (for example Upstash) |
+| Shared | S3, SQS + dead-letter queues, Cognito, ECR, Bedrock access, alarms, budget | same |
 
-**Free-tier rule:** do not create ALB, NAT Gateway, or RDS in `dev`; they consume AWS Free plan credits fastest.
+`dev` creates no load balancer, NAT gateway or RDS instance.
 
-Full design: [Architecture — Deployment Topology](https://github.com/ChamathDilshanC/quizora-ai/blob/main/docs/ARCHITECTURE.md)
+The Vercel frontend and the Redis provider account are not managed by Terraform.
 
-## State management (Proposed)
+### Cost
 
-- Remote backend: versioned, encrypted S3 bucket with state locking.
-- The state bucket is created once, outside these environments (bootstrap step to be documented).
-- Never commit `*.tfstate`, `*.tfvars` with real values, or provider credentials.
+`dev` is **not free by itself**: the server, its two volumes and the public IPv4 address are billed hourly (roughly USD 20–25 a month in `ap-south-1` if left running; check current prices), plus Bedrock usage per request. AWS Free plan credits can cover this for a while. `prod` costs several times more. Destroy what you are not using.
 
 ## Prerequisites
 
-- Terraform CLI (version to be pinned in `required_version` when code is added)
-- AWS account with root-user MFA and an IAM role/user for Terraform
-- Vercel and Upstash API tokens, provided through environment variables
+- Terraform 1.11 or newer (CI uses 1.17.3)
+- AWS account with root MFA, and credentials from AWS SSO or a profile (never in files in this repository)
+- In the Bedrock console of your region: access to **Claude Haiku 5.5** and **Titan Text Embeddings V2** (Anthropic models ask for use-case details once per account)
 
-## Commands
+## First deployment
 
-No Terraform configuration exists yet. Once an environment is added, the standard workflow from `envs/<env>/` will be:
+Every `apply` creates billable resources. Review the plan first.
 
 ```bash
+# 1. Once per account (local state; keep the file safe)
+cd bootstrap
 terraform init
-terraform fmt -check
-terraform validate
-terraform plan
-terraform apply     # only with explicit authorization
-terraform destroy   # only with explicit authorization
+terraform apply
+
+# 2. The environment
+cd ../envs/dev
+cp backend.hcl.example backend.hcl                 # set the bucket printed by step 1
+cp terraform.tfvars.example terraform.tfvars       # set origins, Cognito prefix, email
+terraform init -backend-config=backend.hcl
+terraform plan -out=dev.tfplan
+terraform apply dev.tfplan
+terraform output github_environment_variables
 ```
 
-`terraform apply` and `terraform destroy` change real cloud resources and costs. Run them only when explicitly authorized.
+3. In the `quizora-backend` repository, create a GitHub environment named `dev` and add the printed values as **variables**. Add required reviewers for `prod`.
+4. Run the **Deploy** workflow of `quizora-backend` and choose `dev`.
+5. Open `<api_url>/actuator/health`.
+6. Confirm the alert subscription email.
 
-## Cost controls (Proposed)
+For `prod`, also create an ACM certificate for the API domain, pass the Redis URL as `TF_VAR_redis_url` (it is written to Parameter Store and never stored in state), and point your DNS name at `load_balancer_dns_name`.
 
-- AWS Budgets alert at USD 1–5.
-- Destroy test environments when finished.
-- The AWS Free plan (up to USD 200 credits, up to 6 months) closes the account when it ends; decide on upgrade or migration before then.
+## Checks
+
+```bash
+terraform fmt -check -recursive
+terraform -chdir=envs/dev init -backend=false && terraform -chdir=envs/dev validate
+tflint --init && tflint --recursive --config "$PWD/.tflint.hcl"
+checkov -d . --config-file .checkov.yaml
+```
+
+CI runs these plus ShellCheck and a secret scan. CI does not run `plan` (no AWS credentials in this repository). Accepted Checkov findings and their reasons are listed in [.checkov.yaml](.checkov.yaml) and next to the affected resources.
+
+## Operating the dev server
+
+```bash
+aws ssm start-session --target <instance-id>        # shell, no SSH
+sudo tail -n 100 /var/log/cloud-init-output.log      # first-boot problems
+sudo systemctl start quizora-backup                  # manual backup
+```
+
+Application logs are in CloudWatch under `/quizora/<env>/app`. Restore instructions: [modules/ec2_app](modules/ec2_app/README.md).
+
+## Known limits
+
+- The default `*.sslip.io` host name is a third-party DNS service and shares certificate rate limits; set `domain_name` for anything real.
+- The single server is a single point of failure, and a deployment causes a short interruption.
+- No WAF, load balancer access logs or VPC flow logs yet.
+
+## Rules
+
+`apply`, `destroy`, `import` and state changes need explicit authorization for each run. State files, `*.tfvars` and `backend.hcl` are never committed.
 
 ## Contributing
 

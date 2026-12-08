@@ -33,3 +33,6 @@ tfplan
 .DS_Store
 Thumbs.db
 .idea/
+
+# Backend settings are per account
+backend.hcl

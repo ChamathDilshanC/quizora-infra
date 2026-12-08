@@ -13,7 +13,7 @@ This file adds infrastructure-specific rules to the canonical project policy in 
 
 ## 1. Repository purpose
 
-Terraform modules and environments for Quizora AI on AWS, Vercel, and Upstash. Status: **not scaffolded**.
+Terraform modules and environments for the Quizora AI backend on AWS. Status: **implemented, not applied**. Vercel and the Redis provider are not managed here.
 
 ## 2. Required reading sequence
 
@@ -32,7 +32,7 @@ Terraform modules and environments for Quizora AI on AWS, Vercel, and Upstash. S
 - **Remote state** in an encrypted, versioned S3 bucket with locking; never use local state for shared environments.
 - Do not change account-level security settings, deployment credentials, or repository protection rules without explicit authorization.
 
-## 4. Terraform conventions (Proposed until scaffolded)
+## 4. Terraform conventions
 
 - Reusable logic in `modules/`; environments in `envs/<env>/` compose modules only.
 - Each module has `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf`, and a short `README.md`.
@@ -52,7 +52,7 @@ Terraform modules and environments for Quizora AI on AWS, Vercel, and Upstash. S
 
 ## 6. Quality gates
 
-When Terraform code exists: `terraform fmt -check`, `terraform validate`, and `terraform plan` for each changed environment; TFLint and Checkov when adopted. Report actual results: Passed, Failed, Not applicable, Not run, or Blocked. Never invent results. A merged PR is not a successful deployment.
+Run `terraform fmt -check -recursive`, `terraform validate` for each stack, TFLint, Checkov (`.checkov.yaml`) and ShellCheck, and `terraform plan` for each changed environment when AWS access is available. New Checkov exceptions need a written reason. Report actual results: Passed, Failed, Not applicable, Not run, or Blocked. Never invent results. A merged PR is not a successful deployment.
 
 ## 7. Brand Book
 

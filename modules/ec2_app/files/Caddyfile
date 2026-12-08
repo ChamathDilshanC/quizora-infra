@@ -1,0 +1,11 @@
+# TLS termination and reverse proxy. Caddy obtains and renews the certificate by itself.
+# The application sends Strict-Transport-Security itself, so it is not added here.
+# Author: ChamathDilshanC | Created: 2026-12-09 | Last Modified: 2026-12-09
+{$SITE_ADDRESS} {
+	# The API takes small JSON bodies only; files go straight to S3.
+	request_body {
+		max_size 256KB
+	}
+	header -Server
+	reverse_proxy app:8080
+}

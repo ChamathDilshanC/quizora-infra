@@ -1,0 +1,34 @@
+# Checkov findings accepted on purpose. Each entry needs a reason; revisit before handling sensitive data at scale.
+# Exposure-related exceptions are inline next to the resource instead.
+# Author: ChamathDilshanC | Created: 2026-12-09 | Last Modified: 2026-12-09
+quiet: true
+compact: true
+framework:
+  - terraform
+skip-path:
+  - .terraform
+skip-check:
+  # Encryption is on everywhere with AWS managed keys; customer managed keys add cost and key operations.
+  - CKV_AWS_136 # ECR with CMK
+  - CKV_AWS_145 # S3 with CMK
+  - CKV_AWS_158 # CloudWatch Logs with CMK
+  - CKV_AWS_189 # EBS with CMK
+  - CKV_AWS_337 # SSM parameters with CMK
+  - CKV2_AWS_34 # Non-secret settings are plain String parameters; secrets are SecureString
+  # Paid observability and protection features, deferred while there is no production traffic.
+  - CKV_AWS_18 # S3 access logging
+  - CKV_AWS_65 # ECS Container Insights
+  - CKV_AWS_91 # Load balancer access logs
+  - CKV_AWS_118 # RDS enhanced monitoring
+  - CKV_AWS_126 # EC2 detailed monitoring
+  - CKV_AWS_338 # One year of log retention
+  - CKV_AWS_353 # RDS performance insights
+  - CKV2_AWS_11 # VPC flow logs
+  - CKV2_AWS_28 # WAF in front of the load balancer
+  # Not needed by this application.
+  - CKV_AWS_144 # Cross-region replication
+  - CKV_AWS_161 # RDS IAM authentication (password from Parameter Store)
+  - CKV_AWS_336 # Read-only root filesystem (Tomcat and Tika write temporary files)
+  - CKV2_AWS_62 # S3 event notifications
+  - CKV_AWS_394 # The first two zones of the region are fine; opt-in zones are already filtered out
+  - CKV2_AWS_30 # Statement logging would copy uploaded document text into the database logs
