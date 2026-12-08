@@ -1,0 +1,73 @@
+# Services on the single server. Variables come from app.env, which rollout.sh builds from Parameter Store.
+# Author: ChamathDilshanC | Created: 2026-12-09 | Last Modified: 2026-12-09
+name: quizora
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: awslogs
+    options:
+      awslogs-region: ${AWS_REGION}
+      awslogs-group: ${LOG_GROUP}
+      tag: "{{.Name}}"
+
+services:
+  app:
+    <<: *defaults
+    image: ${IMAGE}
+    env_file: app.env
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/quizora
+      DB_USERNAME: quizora
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+
+  postgres:
+    <<: *defaults
+    image: pgvector/pgvector:1.0.0-pg17
+    environment:
+      POSTGRES_DB: quizora
+      POSTGRES_USER: quizora
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - /data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quizora -d quizora"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    <<: *defaults
+    image: redis:8.8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb"]
+    volumes:
+      - /data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  caddy:
+    <<: *defaults
+    image: caddy:2.11-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /data/caddy:/data

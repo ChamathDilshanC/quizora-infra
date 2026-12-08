@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (not committed) and adjust.
+frontend_origins      = ["http://localhost:3000"]
+auth_callback_urls    = ["http://localhost:3000/auth/callback"]
+auth_logout_urls      = ["http://localhost:3000"]
+cognito_domain_prefix = "quizora-dev-change-me"
+alert_email           = "you@example.com"
+# domain_name         = "api.example.com"

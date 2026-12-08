@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (not committed) and adjust. Pass the Redis URL as TF_VAR_redis_url instead.
+frontend_origins      = ["https://app.example.com"]
+auth_callback_urls    = ["https://app.example.com/auth/callback"]
+auth_logout_urls      = ["https://app.example.com"]
+cognito_domain_prefix = "quizora-prod-change-me"
+certificate_arn       = "arn:aws:acm:ap-south-1:123456789012:certificate/replace-me"
+alert_email           = "you@example.com"
